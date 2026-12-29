@@ -101,15 +101,15 @@ import kotlin.math.roundToInt
 fun BudsDashboard(
     state: BudsState,
     hasPermission: Boolean,
+    hasOverlayPermission: Boolean,
     themeMode: AppThemeMode,
     popupEnabled: Boolean,
     autoConnectEnabled: Boolean,
-    showInAppPopup: Boolean,
-    onDismissPopup: () -> Unit,
     onPreviewPopup: () -> Unit,
     onSetThemeMode: (AppThemeMode) -> Unit,
     onTogglePopupEnabled: (Boolean) -> Unit,
     onToggleAutoConnect: (Boolean) -> Unit,
+    onRequestOverlayPermission: () -> Unit,
     onOpenAppSystemSettings: () -> Unit,
     onClearCache: () -> Unit,
     onRequestPermission: () -> Unit,
@@ -492,113 +492,6 @@ fun BudsDashboard(
 
             Spacer(modifier = Modifier.height(22.dp))
         }
-
-        // In-App AirPods-Style Pop-up Overlay (ONLY shown inside BudsMate)
-        if (showInAppPopup) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.38f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onDismissPopup() },
-                contentAlignment = Alignment.BottomCenter
-            ) {
-                AnimatedVisibility(
-                    visible = showInAppPopup,
-                    enter = slideInVertically(
-                        initialOffsetY = { it },
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioLowBouncy,
-                            stiffness = Spring.StiffnessMediumLow
-                        )
-                    ) + fadeIn(),
-                    exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 18.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) { /* consume tap inside card */ },
-                        shape = RoundedCornerShape(28.dp),
-                        color = palette.card,
-                        border = BorderStroke(1.dp, palette.border),
-                        shadowElevation = 14.dp
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = state.deviceName,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = palette.textPrimary
-                                    )
-                                    Text(
-                                        text = if (isConnected) "Terhubung" else "Status terakhir tersimpan",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textSecondary
-                                    )
-                                }
-                                IconButton(
-                                    onClick = onDismissPopup,
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(palette.cardSubtle)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Tutup",
-                                        tint = palette.textSecondary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-                            EarbudsHeroIllustration(isConnected = isConnected)
-                            Spacer(modifier = Modifier.height(14.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly
-                            ) {
-                                InlineBatteryBadge(badge = "L", part = state.battery.left)
-                                InlineBatteryBadge(badge = "R", part = state.battery.right)
-                                InlineBatteryBadge(badge = "C", part = state.battery.case, isCase = true)
-                            }
-
-                            Spacer(modifier = Modifier.height(16.dp))
-
-                            Button(
-                                onClick = onDismissPopup,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(44.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = palette.activeBlue,
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Text("Selesai", fontWeight = FontWeight.Medium)
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // ---- Dialogs ----
@@ -884,8 +777,8 @@ fun BudsDashboard(
                     // Pop-up & Koneksi Otomatis
                     Text("Perilaku Aplikasi", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
                     SettingsToggleRow(
-                        title = "Pop-up dalam aplikasi",
-                        subtitle = "Tampilkan kartu saat TWS terhubung di aplikasi",
+                        title = "Pop-up ala AirPods",
+                        subtitle = "Muncul di home & aplikasi lain saat TWS terhubung",
                         checked = popupEnabled,
                         onCheckedChange = onTogglePopupEnabled
                     )
@@ -915,23 +808,37 @@ fun BudsDashboard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (hasPermission) palette.statusConnected else palette.statusDanger
                     )
+                    Text(
+                        text = if (hasOverlayPermission) "Tampil di atas aplikasi lain: Diizinkan" else "Tampil di atas aplikasi lain: Belum aktif",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasOverlayPermission) palette.statusConnected else palette.statusDanger
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!hasOverlayPermission) {
+                            OutlinedButton(
+                                onClick = onRequestOverlayPermission,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Aktifkan Pop-up", color = palette.activeBlue)
+                            }
+                        }
                         if (!hasPermission) {
                             OutlinedButton(
                                 onClick = onRequestPermission,
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Minta Izin")
+                                Text("Izin Bluetooth")
                             }
                         }
-                        OutlinedButton(
-                            onClick = onOpenAppSystemSettings,
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text("Info Izin HP", color = palette.textPrimary)
-                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenAppSystemSettings,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Buka Info Izin HP", color = palette.textPrimary)
                     }
 
                     HorizontalDivider(color = palette.border)
@@ -1060,7 +967,7 @@ fun BudsDashboard(
 }
 
 @Composable
-private fun EarbudsHeroIllustration(isConnected: Boolean) {
+internal fun EarbudsHeroIllustration(isConnected: Boolean) {
     val palette = LocalBudsPalette.current
     val caseBodyColor = if (palette.isDark) Color(0xFF2B313C) else Color(0xFFFFFFFF)
     val caseLidInner = if (palette.isDark) Color(0xFF1F242D) else Color(0xFFE6EAEF)
@@ -1141,7 +1048,7 @@ private fun EarbudsHeroIllustration(isConnected: Boolean) {
 }
 
 @Composable
-private fun InlineBatteryBadge(badge: String, part: BatteryPart?, isCase: Boolean = false) {
+internal fun InlineBatteryBadge(badge: String, part: BatteryPart?, isCase: Boolean = false) {
     val palette = LocalBudsPalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
