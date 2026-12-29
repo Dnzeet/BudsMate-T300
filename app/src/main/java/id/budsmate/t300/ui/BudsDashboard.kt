@@ -25,12 +25,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NoiseControlOff
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SpatialAudio
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -75,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import id.budsmate.t300.data.AncMode
+import id.budsmate.t300.data.AppThemeMode
 import id.budsmate.t300.data.BatteryPart
 import id.budsmate.t300.data.BudsState
 import id.budsmate.t300.data.ConnectionState
@@ -87,6 +92,11 @@ import kotlin.math.roundToInt
 fun BudsDashboard(
     state: BudsState,
     hasPermission: Boolean,
+    themeMode: AppThemeMode,
+    popupEnabled: Boolean,
+    onCycleThemeMode: () -> Unit,
+    onTogglePopupEnabled: (Boolean) -> Unit,
+    onPreviewPopup: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenDevicePicker: () -> Unit,
     onConnectDevice: (String, String) -> Unit,
@@ -103,6 +113,7 @@ fun BudsDashboard(
     onUpdateGesture: (GestureEntry, Int) -> Unit,
     onClearLogs: () -> Unit
 ) {
+    val palette = LocalBudsPalette.current
     var showDeviceDialog by remember { mutableStateOf(false) }
     var showLogsDialog by remember { mutableStateOf(false) }
     var showCreateEqDialog by remember { mutableStateOf(false) }
@@ -113,28 +124,28 @@ fun BudsDashboard(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(SurfaceDark)
+            .background(palette.background)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header
+        // Minimal Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
-                    .background(RealmeYellow.copy(alpha = 0.14f)),
+                    .background(palette.cardSubtle),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Headphones,
                     contentDescription = null,
-                    tint = RealmeYellow,
-                    modifier = Modifier.size(24.dp)
+                    tint = palette.textPrimary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))
@@ -142,21 +153,21 @@ fun BudsDashboard(
                 Text(
                     text = state.deviceName,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val dotColor = when (state.connectionState) {
-                        ConnectionState.CONNECTED -> StatusGreen
-                        ConnectionState.CONNECTING -> RealmeYellow
-                        ConnectionState.ERROR -> StatusRed
-                        ConnectionState.DISCONNECTED -> TextSecondary
+                        ConnectionState.CONNECTED -> palette.statusConnected
+                        ConnectionState.CONNECTING -> palette.textPrimary
+                        ConnectionState.ERROR -> palette.statusDanger
+                        ConnectionState.DISCONNECTED -> palette.textSecondary
                     }
                     Box(
                         modifier = Modifier
-                            .size(8.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(dotColor)
                     )
@@ -164,14 +175,22 @@ fun BudsDashboard(
                     Text(
                         text = state.statusMessage,
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
+            IconButton(onClick = onCycleThemeMode) {
+                val themeIcon = when (themeMode) {
+                    AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                    AppThemeMode.LIGHT -> Icons.Rounded.LightMode
+                    AppThemeMode.DARK -> Icons.Rounded.DarkMode
+                }
+                Icon(themeIcon, contentDescription = "Tema: ${themeMode.label}", tint = palette.textSecondary)
+            }
             IconButton(onClick = { showLogsDialog = true }) {
-                Icon(Icons.Rounded.Terminal, contentDescription = "Log Protokol", tint = TextSecondary)
+                Icon(Icons.Rounded.Terminal, contentDescription = "Log Protokol", tint = palette.textSecondary)
             }
             IconButton(
                 onClick = {
@@ -184,35 +203,38 @@ fun BudsDashboard(
                 Icon(
                     if (isConnected) Icons.Rounded.Refresh else Icons.Rounded.Bluetooth,
                     contentDescription = "Refresh / Pilih Perangkat",
-                    tint = RealmeYellow
+                    tint = palette.textPrimary
                 )
             }
         }
 
-        // Permission banner if missing
+        // Permission / Connect Banner
         if (!hasPermission) {
             SectionCard {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Izin Bluetooth Diperlukan",
                         fontWeight = FontWeight.SemiBold,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     Text(
-                        "Izinkan akses Perangkat di Sekitar agar aplikasi bisa terhubung ke realme Buds T300.",
+                        "Izinkan akses Perangkat di Sekitar agar aplikasi bisa terhubung ke TWS.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = palette.textSecondary
                     )
                     Button(
                         onClick = onRequestPermission,
-                        colors = ButtonDefaults.buttonColors(containerColor = RealmeYellow)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent
+                        ),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Izinkan Bluetooth", color = Color.Black, fontWeight = FontWeight.SemiBold)
+                        Text("Izinkan Bluetooth", fontWeight = FontWeight.Medium)
                     }
                 }
             }
         } else if (!isConnected) {
-            // Quick connect CTA when disconnected
             SectionCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -223,12 +245,12 @@ fun BudsDashboard(
                         Text(
                             "Hubungkan ke TWS",
                             fontWeight = FontWeight.SemiBold,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
-                            "Pastikan realme Link ditutup agar socket Bluetooth tidak bentrok.",
+                            "Tutup aplikasi realme Link agar koneksi tidak bentrok.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
@@ -237,16 +259,21 @@ fun BudsDashboard(
                             onOpenDevicePicker()
                             showDeviceDialog = true
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = RealmeYellow)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.accent,
+                            contentColor = palette.onAccent
+                        ),
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Pilih", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text("Pilih", fontWeight = FontWeight.Medium)
                     }
                 }
             }
         } else {
-            // Disconnect pill row with Firmware info
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -261,18 +288,18 @@ fun BudsDashboard(
                 Text(
                     text = fwText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
                 Text(
                     text = "Putuskan",
                     style = MaterialTheme.typography.labelMedium,
-                    color = StatusRed,
+                    color = palette.statusDanger,
                     modifier = Modifier.clickable { onDisconnect() }
                 )
             }
         }
 
-        // Battery Section
+        // Battery Card
         SectionCard {
             SectionTitle(icon = Icons.Rounded.BatteryChargingFull, title = "Baterai")
             Spacer(modifier = Modifier.height(10.dp))
@@ -286,13 +313,17 @@ fun BudsDashboard(
             }
         }
 
-        // ANC Section
+        // ANC Card (clean segmented control)
         SectionCard {
-            SectionTitle(icon = Icons.Rounded.Hearing, title = "Kontrol Kebisingan (ANC)")
+            SectionTitle(icon = Icons.Rounded.Hearing, title = "Kontrol Kebisingan")
             Spacer(modifier = Modifier.height(10.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.cardSubtle)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 AncMode.entries.forEach { mode ->
                     val selected = state.ancMode == mode
@@ -304,31 +335,28 @@ fun BudsDashboard(
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .clickable(enabled = isConnected) { onSetAnc(mode) },
-                        color = if (selected) RealmeYellow.copy(alpha = 0.18f) else Color(0xFF1F2531),
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) RealmeYellow else CardBorder
-                        ),
-                        shape = RoundedCornerShape(14.dp)
+                        color = if (selected) palette.card else Color.Transparent,
+                        shape = RoundedCornerShape(10.dp),
+                        shadowElevation = if (selected && !palette.isDark) 2.dp else 0.dp
                     ) {
                         Column(
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = mode.label,
-                                tint = if (selected) RealmeYellow else TextSecondary,
-                                modifier = Modifier.size(20.dp)
+                                tint = if (selected) palette.textPrimary else palette.textSecondary,
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
                                 text = mode.label,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = if (selected) RealmeYellow else TextPrimary,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) palette.textPrimary else palette.textSecondary,
                                 maxLines = 1
                             )
                         }
@@ -337,7 +365,7 @@ fun BudsDashboard(
             }
         }
 
-        // Equalizer Section
+        // Equalizer Card
         SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -349,13 +377,12 @@ fun BudsDashboard(
                     onClick = { showCreateEqDialog = true },
                     enabled = isConnected
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.textPrimary)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Custom", fontSize = 12.sp)
+                    Text("Custom", fontSize = 12.sp, color = palette.textPrimary)
                 }
             }
 
-            // Built-in presets grid (2x2)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 EqPreset.entries.chunked(2).forEach { rowPresets ->
                     Row(
@@ -378,8 +405,9 @@ fun BudsDashboard(
                                 },
                                 modifier = Modifier.weight(1f),
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = RealmeYellow.copy(alpha = 0.2f),
-                                    selectedLabelColor = RealmeYellow
+                                    selectedContainerColor = palette.accent,
+                                    selectedLabelColor = palette.onAccent,
+                                    labelColor = palette.textPrimary
                                 )
                             )
                         }
@@ -387,10 +415,9 @@ fun BudsDashboard(
                 }
             }
 
-            // Custom EQ Presets Editor
             if (state.customEqPresets.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = CardBorder)
+                HorizontalDivider(color = palette.border)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 state.customEqPresets.forEach { custom ->
@@ -405,7 +432,7 @@ fun BudsDashboard(
             }
         }
 
-        // Quick Controls Section
+        // Quick Controls Card
         SectionCard {
             SectionTitle(icon = Icons.Rounded.SportsEsports, title = "Kontrol Cepat")
             Spacer(modifier = Modifier.height(8.dp))
@@ -413,12 +440,12 @@ fun BudsDashboard(
             ToggleRow(
                 icon = Icons.Rounded.SportsEsports,
                 title = "Game Mode (Low Latency)",
-                subtitle = "Kurangi jeda audio saat main game",
+                subtitle = "Kurangi jeda audio saat bermain game",
                 checked = state.gameModeEnabled,
                 enabled = isConnected,
                 onCheckedChange = onSetGameMode
             )
-            HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(color = palette.border, modifier = Modifier.padding(vertical = 8.dp))
 
             ToggleRow(
                 icon = Icons.Rounded.SpatialAudio,
@@ -428,7 +455,7 @@ fun BudsDashboard(
                 enabled = isConnected,
                 onCheckedChange = onSetSpatialAudio
             )
-            HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 8.dp))
+            HorizontalDivider(color = palette.border, modifier = Modifier.padding(vertical = 8.dp))
 
             ToggleRow(
                 icon = Icons.Rounded.NotificationsActive,
@@ -440,7 +467,44 @@ fun BudsDashboard(
             )
         }
 
-        // Touch Gestures Section
+        // Pop-up & Appearance Settings Card
+        SectionCard {
+            SectionTitle(icon = Icons.Rounded.OpenInNew, title = "Pop-up & Tampilan")
+            Spacer(modifier = Modifier.height(8.dp))
+
+            ToggleRow(
+                icon = Icons.Rounded.Headphones,
+                title = "Pop-up otomatis ala AirPods",
+                subtitle = "Muncul saat TWS terhubung lewat Bluetooth",
+                checked = popupEnabled,
+                enabled = true,
+                onCheckedChange = onTogglePopupEnabled
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onPreviewPopup,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.border)
+                ) {
+                    Text("Tes Pop-up", color = palette.textPrimary)
+                }
+                OutlinedButton(
+                    onClick = onCycleThemeMode,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.border)
+                ) {
+                    Text("Tema: ${themeMode.label}", color = palette.textPrimary)
+                }
+            }
+        }
+
+        // Touch Gestures Card
         SectionCard {
             SectionTitle(icon = Icons.Rounded.TouchApp, title = "Kontrol Sentuh")
             Spacer(modifier = Modifier.height(8.dp))
@@ -448,12 +512,12 @@ fun BudsDashboard(
                 Text(
                     text = if (isConnected) "Data gesture belum diterima dari TWS." else "Hubungkan TWS untuk melihat dan mengatur gesture.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             } else {
                 state.gestures.filter { !it.isCallGroup }.forEachIndexed { index, entry ->
                     if (index > 0) {
-                        HorizontalDivider(color = CardBorder, modifier = Modifier.padding(vertical = 6.dp))
+                        HorizontalDivider(color = palette.border, modifier = Modifier.padding(vertical = 6.dp))
                     }
                     Row(
                         modifier = Modifier
@@ -467,12 +531,12 @@ fun BudsDashboard(
                         Text(
                             text = "${entry.deviceLabel} · ${entry.actionLabel}",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = GestureEntry.functionLabel(entry.functionId),
                             style = MaterialTheme.typography.labelLarge,
-                            color = RealmeYellow
+                            color = palette.textSecondary
                         )
                     }
                 }
@@ -486,13 +550,13 @@ fun BudsDashboard(
     if (showDeviceDialog) {
         AlertDialog(
             onDismissRequest = { showDeviceDialog = false },
-            containerColor = CardDark,
-            title = { Text("Pilih Perangkat Bluetooth", color = TextPrimary) },
+            containerColor = palette.card,
+            title = { Text("Pilih Perangkat Bluetooth", color = palette.textPrimary) },
             text = {
                 if (state.pairedDevices.isEmpty()) {
                     Text(
-                        "Tidak ada perangkat yang dipasangkan. Pasangkan realme Buds T300 di pengaturan Bluetooth HP dulu.",
-                        color = TextSecondary
+                        "Tidak ada perangkat yang dipasangkan. Pasangkan TWS di pengaturan Bluetooth HP dulu.",
+                        color = palette.textSecondary
                     )
                 } else {
                     LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
@@ -511,12 +575,12 @@ fun BudsDashboard(
                                 Icon(
                                     Icons.Rounded.Headphones,
                                     contentDescription = null,
-                                    tint = if (dev.isLikelyRealme) RealmeYellow else TextSecondary
+                                    tint = if (dev.isLikelyRealme) palette.textPrimary else palette.textSecondary
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
-                                    Text(dev.name, color = TextPrimary, fontWeight = FontWeight.Medium)
-                                    Text(dev.address, color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                    Text(dev.name, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+                                    Text(dev.address, color = palette.textSecondary, style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                         }
@@ -525,7 +589,7 @@ fun BudsDashboard(
             },
             confirmButton = {
                 TextButton(onClick = { showDeviceDialog = false }) {
-                    Text("Tutup")
+                    Text("Tutup", color = palette.textPrimary)
                 }
             }
         )
@@ -536,8 +600,8 @@ fun BudsDashboard(
         var name by remember { mutableStateOf("My EQ") }
         AlertDialog(
             onDismissRequest = { showCreateEqDialog = false },
-            containerColor = CardDark,
-            title = { Text("Buat Preset Custom EQ", color = TextPrimary) },
+            containerColor = palette.card,
+            title = { Text("Buat Preset Custom EQ", color = palette.textPrimary) },
             text = {
                 OutlinedTextField(
                     value = name,
@@ -552,14 +616,17 @@ fun BudsDashboard(
                         showCreateEqDialog = false
                         onCreateCustomEq(name.ifBlank { "My EQ" }, listOf(0, 0, 0, 0, 0, 0))
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = RealmeYellow)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
+                    )
                 ) {
-                    Text("Buat", color = Color.Black)
+                    Text("Buat")
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateEqDialog = false }) {
-                    Text("Batal")
+                    Text("Batal", color = palette.textSecondary)
                 }
             }
         )
@@ -569,9 +636,9 @@ fun BudsDashboard(
     editingGesture?.let { target ->
         AlertDialog(
             onDismissRequest = { editingGesture = null },
-            containerColor = CardDark,
+            containerColor = palette.card,
             title = {
-                Text("${target.deviceLabel} · ${target.actionLabel}", color = TextPrimary)
+                Text("${target.deviceLabel} · ${target.actionLabel}", color = palette.textPrimary)
             },
             text = {
                 LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
@@ -581,7 +648,7 @@ fun BudsDashboard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isCurrent) RealmeYellow.copy(alpha = 0.14f) else Color.Transparent)
+                                .background(if (isCurrent) palette.accentContainer else Color.Transparent)
                                 .clickable {
                                     onUpdateGesture(target, fnId)
                                     editingGesture = null
@@ -591,8 +658,8 @@ fun BudsDashboard(
                         ) {
                             Text(
                                 text = GestureEntry.functionLabel(fnId),
-                                color = if (isCurrent) RealmeYellow else TextPrimary,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                                color = palette.textPrimary,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
                             )
                         }
                     }
@@ -600,7 +667,7 @@ fun BudsDashboard(
             },
             confirmButton = {
                 TextButton(onClick = { editingGesture = null }) {
-                    Text("Tutup")
+                    Text("Tutup", color = palette.textPrimary)
                 }
             }
         )
@@ -610,16 +677,16 @@ fun BudsDashboard(
     if (showLogsDialog) {
         AlertDialog(
             onDismissRequest = { showLogsDialog = false },
-            containerColor = CardDark,
+            containerColor = palette.card,
             title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Log Protokol OPOv1", color = TextPrimary)
+                    Text("Log Protokol", color = palette.textPrimary)
                     TextButton(onClick = onClearLogs) {
-                        Text("Bersihkan", color = StatusRed)
+                        Text("Bersihkan", color = palette.statusDanger)
                     }
                 }
             },
@@ -631,10 +698,10 @@ fun BudsDashboard(
                 ) {
                     items(state.logs.reversed()) { log ->
                         val color = when (log.direction) {
-                            "TX" -> RealmeYellow
-                            "RX" -> StatusGreen
-                            "ERR" -> StatusRed
-                            else -> TextSecondary
+                            "TX" -> palette.textPrimary
+                            "RX" -> palette.statusConnected
+                            "ERR" -> palette.statusDanger
+                            else -> palette.textSecondary
                         }
                         Text(
                             text = "[${log.direction}] ${log.text}",
@@ -648,7 +715,7 @@ fun BudsDashboard(
             },
             confirmButton = {
                 TextButton(onClick = { showLogsDialog = false }) {
-                    Text("Tutup")
+                    Text("Tutup", color = palette.textPrimary)
                 }
             }
         )
@@ -657,11 +724,13 @@ fun BudsDashboard(
 
 @Composable
 private fun SectionCard(content: @Composable () -> Unit) {
+    val palette = LocalBudsPalette.current
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardDark),
-        border = BorderStroke(1.dp, CardBorder)
+        colors = CardDefaults.cardColors(containerColor = palette.card),
+        border = BorderStroke(1.dp, palette.border),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             content()
@@ -671,46 +740,52 @@ private fun SectionCard(content: @Composable () -> Unit) {
 
 @Composable
 private fun SectionTitle(icon: ImageVector, title: String) {
+    val palette = LocalBudsPalette.current
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = RealmeYellow, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
-        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = TextPrimary)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.textPrimary
+        )
     }
 }
 
 @Composable
 private fun BatteryMiniCard(label: String, part: BatteryPart?, modifier: Modifier = Modifier) {
+    val palette = LocalBudsPalette.current
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF1F2531),
-        border = BorderStroke(1.dp, CardBorder)
+        color = palette.cardSubtle
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
             Text(
                 text = part?.let { "${it.level}%${if (it.charging) " ⚡" else ""}" } ?: "--%",
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (part != null && part.level <= 20) StatusRed else TextPrimary
+                fontWeight = FontWeight.SemiBold,
+                color = if (part != null && part.level <= 20) palette.statusDanger else palette.textPrimary
             )
             LinearProgressIndicator(
                 progress = { (part?.level ?: 0) / 100f },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(5.dp)
-                    .clip(RoundedCornerShape(3.dp)),
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp)),
                 color = when {
-                    part == null -> CardBorder
-                    part.level <= 20 -> StatusRed
-                    part.charging -> StatusGreen
-                    else -> RealmeYellow
+                    part == null -> palette.track
+                    part.level <= 20 -> palette.statusDanger
+                    part.charging -> palette.statusConnected
+                    else -> palette.accent
                 },
-                trackColor = CardBorder
+                trackColor = palette.track
             )
         }
     }
@@ -723,18 +798,19 @@ private fun CustomEqEditorCard(
     onSave: (CustomEqPreset) -> Unit,
     onDelete: () -> Unit
 ) {
+    val palette = LocalBudsPalette.current
     val draftBands = remember(preset.id, preset.bands) {
         mutableStateListOf<Int>().apply {
             val padded = preset.bands.toMutableList()
             while (padded.size < 6) padded.add(0)
-            addAll(padded.take(6))
+            addAll(padded.take(6).map { it.coerceIn(preset.minGain, preset.maxGain) })
         }
     }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF1F2531),
-        border = BorderStroke(1.dp, if (preset.selected) RealmeYellow else CardBorder)
+        color = palette.cardSubtle,
+        border = BorderStroke(1.dp, if (preset.selected) palette.accent else palette.border)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -745,10 +821,10 @@ private fun CustomEqEditorCard(
                 Text(
                     text = preset.name + if (preset.selected) " (Aktif)" else "",
                     fontWeight = FontWeight.SemiBold,
-                    color = if (preset.selected) RealmeYellow else TextPrimary
+                    color = palette.textPrimary
                 )
                 IconButton(onClick = onDelete, enabled = enabled, modifier = Modifier.size(28.dp)) {
-                    Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = StatusRed, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = palette.statusDanger, modifier = Modifier.size(18.dp))
                 }
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -760,25 +836,26 @@ private fun CustomEqEditorCard(
                     Text(
                         text = "${freq}Hz",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextSecondary,
+                        color = palette.textSecondary,
                         modifier = Modifier.width(42.dp)
                     )
                     Slider(
                         value = draftBands[idx].toFloat(),
-                        onValueChange = { draftBands[idx] = it.roundToInt() },
+                        onValueChange = { draftBands[idx] = it.roundToInt().coerceIn(preset.minGain, preset.maxGain) },
                         valueRange = preset.minGain.toFloat()..preset.maxGain.toFloat(),
                         steps = (preset.maxGain - preset.minGain - 1).coerceAtLeast(0),
                         enabled = enabled,
                         modifier = Modifier.weight(1f),
                         colors = SliderDefaults.colors(
-                            thumbColor = RealmeYellow,
-                            activeTrackColor = RealmeYellow
+                            thumbColor = palette.accent,
+                            activeTrackColor = palette.accent,
+                            inactiveTrackColor = palette.track
                         )
                     )
                     Text(
                         text = "${if (draftBands[idx] > 0) "+" else ""}${draftBands[idx]}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         modifier = Modifier.width(26.dp)
                     )
                 }
@@ -790,17 +867,23 @@ private fun CustomEqEditorCard(
                         for (i in 0 until draftBands.size) draftBands[i] = 0
                     },
                     enabled = enabled,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, palette.border)
                 ) {
-                    Text("Reset")
+                    Text("Reset", color = palette.textPrimary)
                 }
                 Button(
                     onClick = { onSave(preset.copy(bands = draftBands.toList(), selected = true)) },
                     enabled = enabled,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = RealmeYellow)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.accent,
+                        contentColor = palette.onAccent
+                    )
                 ) {
-                    Text("Terapkan", color = Color.Black, fontWeight = FontWeight.Bold)
+                    Text("Terapkan", fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -816,23 +899,30 @@ private fun ToggleRow(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val palette = LocalBudsPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(icon, contentDescription = null, tint = if (checked) RealmeYellow else TextSecondary, modifier = Modifier.size(20.dp))
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (checked) palette.textPrimary else palette.textSecondary,
+            modifier = Modifier.size(20.dp)
+        )
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = RealmeYellow
+                checkedThumbColor = palette.onAccent,
+                checkedTrackColor = palette.accent,
+                uncheckedTrackColor = palette.cardSubtle
             )
         )
     }

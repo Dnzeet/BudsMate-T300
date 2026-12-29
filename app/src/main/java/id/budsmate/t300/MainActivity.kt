@@ -1,6 +1,7 @@
 package id.budsmate.t300
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,13 +14,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import id.budsmate.t300.bluetooth.BudsBluetoothManager
+import id.budsmate.t300.data.AppThemeMode
+import id.budsmate.t300.data.WidgetCache
 import id.budsmate.t300.ui.BudsDashboard
 import id.budsmate.t300.ui.BudsMateTheme
+import id.budsmate.t300.ui.TwsPopupActivity
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var btManager: BudsBluetoothManager
     private var hasBtPermission by mutableStateOf(false)
+    private var themeMode by mutableStateOf(AppThemeMode.SYSTEM)
+    private var popupEnabled by mutableStateOf(true)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -34,6 +40,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         btManager = BudsBluetoothManager.getInstance(this)
+        themeMode = WidgetCache.getThemeMode(this)
+        popupEnabled = WidgetCache.isPopupEnabled(this)
         hasBtPermission = checkBluetoothPermissions()
 
         if (hasBtPermission) {
@@ -42,11 +50,30 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            BudsMateTheme {
+            BudsMateTheme(themeMode = themeMode) {
                 val state by btManager.state.collectAsState()
                 BudsDashboard(
                     state = state,
                     hasPermission = hasBtPermission,
+                    themeMode = themeMode,
+                    popupEnabled = popupEnabled,
+                    onCycleThemeMode = {
+                        val next = themeMode.next()
+                        themeMode = next
+                        WidgetCache.setThemeMode(this, next)
+                    },
+                    onTogglePopupEnabled = { enabled ->
+                        popupEnabled = enabled
+                        WidgetCache.setPopupEnabled(this, enabled)
+                    },
+                    onPreviewPopup = {
+                        startActivity(
+                            Intent(this, TwsPopupActivity::class.java).apply {
+                                state.deviceAddress?.let { putExtra(TwsPopupActivity.EXTRA_DEVICE_ADDRESS, it) }
+                                putExtra(TwsPopupActivity.EXTRA_DEVICE_NAME, state.deviceName)
+                            }
+                        )
+                    },
                     onRequestPermission = { requestBluetoothPermissions() },
                     onOpenDevicePicker = { btManager.refreshPairedDevices() },
                     onConnectDevice = { addr, name -> btManager.connect(addr, name) },

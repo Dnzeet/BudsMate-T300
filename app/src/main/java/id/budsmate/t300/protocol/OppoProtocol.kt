@@ -220,9 +220,40 @@ object OppoProtocol {
         return BatteryState(left = left, right = right, case = caseBat)
     }
 
-    /** Parses 0x8105 firmware version reply: 00 <count> [<part> <len/ver bytes>...] */
+    /**
+     * Parses 0x8105 firmware version reply.
+     * Wire format: 00 <count> followed by UTF-8 comma-separated triples:
+     *   deviceType,versionType,version[,deviceType,versionType,version...]
+     * Device types: 1=left, 2=right, 3=case.
+     */
     fun parseFirmware(data: ByteArray): Pair<String?, String?> {
         if (data.size < 2 || data[0].toInt() != 0x00) return null to null
+        val text = try {
+            String(data, 2, data.size - 2, Charsets.UTF_8).trim('\u0000', ' ', ',')
+        } catch (_: Exception) {
+            ""
+        }
+        val tokens = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        if (tokens.size >= 3 && tokens[0].all { it.isDigit() }) {
+            var left: String? = null
+            var right: String? = null
+            var i = 0
+            while (i + 2 < tokens.size) {
+                val devType = tokens[i]
+                val verType = tokens[i + 1]
+                val ver = tokens[i + 2]
+                // Prefer versionType 2 (main firmware), fallback to any version
+                when (devType) {
+                    "1" -> if (left == null || verType == "2") left = ver
+                    "2" -> if (right == null || verType == "2") right = ver
+                    else -> if (left == null) left = ver
+                }
+                i += 3
+            }
+            if (left != null || right != null) return left to right
+        }
+
+        // Fallback if a model sends raw numeric bytes
         val count = data[1].toInt() and 0xFF
         var idx = 2
         var left: String? = null
@@ -230,11 +261,7 @@ object OppoProtocol {
         for (i in 0 until count) {
             if (idx + 4 > data.size) break
             val part = data[idx].toInt() and 0xFF
-            // Common layout: 3 bytes version or 4 bytes; read gracefully
-            val b1 = data[idx + 1].toInt() and 0xFF
-            val b2 = data[idx + 2].toInt() and 0xFF
-            val b3 = data[idx + 3].toInt() and 0xFF
-            val ver = "$b1.$b2.$b3"
+            val ver = "${data[idx + 1].toInt() and 0xFF}.${data[idx + 2].toInt() and 0xFF}.${data[idx + 3].toInt() and 0xFF}"
             when (part) {
                 0x01 -> left = ver
                 0x02 -> right = ver
@@ -332,8 +359,12 @@ object OppoProtocol {
             idx += 1
             if (idx + bandCount > data.size) break
             val bands = ArrayList<Int>(bandCount)
+            val safeMin = if (minGain in -12..0) minGain else -6
+            val safeMax = if (maxGain in 1..12) maxGain else 6
             for (b in 0 until bandCount) {
-                bands.add(data[idx + b].toInt()) // signed byte gain
+                // Clamp signed byte gain safely into [safeMin, safeMax] so UI sliders never overflow
+                val rawGain = data[idx + b].toInt()
+                bands.add(if (rawGain in safeMin..safeMax) rawGain else 0)
             }
             idx += bandCount
             list.add(
@@ -341,8 +372,8 @@ object OppoProtocol {
                     id = id,
                     name = name.ifBlank { "Custom $id" },
                     selected = selected,
-                    minGain = if (minGain in -12..0) minGain else -6,
-                    maxGain = if (maxGain in 1..12) maxGain else 6,
+                    minGain = safeMin,
+                    maxGain = safeMax,
                     bands = bands
                 )
             )

@@ -3,6 +3,23 @@ package id.budsmate.t300.data
 import android.content.Context
 import id.budsmate.t300.widget.BudsAppWidgetProvider
 
+enum class AppThemeMode(val label: String) {
+    SYSTEM("Sistem"),
+    LIGHT("Terang"),
+    DARK("Gelap");
+
+    fun next(): AppThemeMode = when (this) {
+        SYSTEM -> LIGHT
+        LIGHT -> DARK
+        DARK -> SYSTEM
+    }
+
+    companion object {
+        fun fromName(name: String?): AppThemeMode =
+            entries.firstOrNull { it.name == name } ?: SYSTEM
+    }
+}
+
 object WidgetCache {
     private const val PREFS = "budsmate_cache"
     private const val KEY_DEVICE_ADDR = "last_device_addr"
@@ -15,6 +32,8 @@ object WidgetCache {
     private const val KEY_CASE_CHG = "bat_case_chg"
     private const val KEY_ANC = "anc_mode"
     private const val KEY_CONNECTED = "connected"
+    private const val KEY_THEME_MODE = "theme_mode"
+    private const val KEY_POPUP_ENABLED = "popup_enabled"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -31,6 +50,20 @@ object WidgetCache {
 
     fun getLastDeviceName(context: Context): String =
         prefs(context).getString(KEY_DEVICE_NAME, "realme Buds T300") ?: "realme Buds T300"
+
+    fun getThemeMode(context: Context): AppThemeMode =
+        AppThemeMode.fromName(prefs(context).getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name))
+
+    fun setThemeMode(context: Context, mode: AppThemeMode) {
+        prefs(context).edit().putString(KEY_THEME_MODE, mode.name).apply()
+    }
+
+    fun isPopupEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_POPUP_ENABLED, true)
+
+    fun setPopupEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_POPUP_ENABLED, enabled).apply()
+    }
 
     fun saveState(context: Context, state: BudsState) {
         prefs(context).edit()
