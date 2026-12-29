@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "BudsMateT300"
+rootProject.name = "BudsMate"
 include(":app")

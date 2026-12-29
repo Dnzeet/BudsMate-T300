@@ -21,7 +21,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="realme Buds T300"
+            android:text="BudsMate"
             android:textColor="#FFFFFF"
             android:textSize="13sp"
             android:textStyle="bold" />

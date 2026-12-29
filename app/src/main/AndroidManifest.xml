@@ -36,24 +36,6 @@
             </intent-filter>
         </activity>
 
-        <!-- AirPods-style pop-up overlay when TWS connects -->
-        <activity
-            android:name=".ui.TwsPopupActivity"
-            android:excludeFromRecents="true"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:noHistory="true"
-            android:theme="@style/Theme.BudsMate.Popup" />
-
-        <receiver
-            android:name=".bluetooth.BluetoothPopupReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
-                <action android:name="android.bluetooth.a2dp.profile.action.CONNECTION_STATE_CHANGED" />
-            </intent-filter>
-        </receiver>
-
         <!-- Home Screen Widget -->
         <receiver
             android:name=".widget.BudsAppWidgetProvider"

@@ -20,9 +20,9 @@ data class BudsPalette(
     val border: Color,
     val textPrimary: Color,
     val textSecondary: Color,
+    val activeBlue: Color,
     val accent: Color,
     val onAccent: Color,
-    val accentContainer: Color,
     val statusConnected: Color,
     val statusDanger: Color,
     val track: Color
@@ -30,37 +30,37 @@ data class BudsPalette(
 
 private val DarkPalette = BudsPalette(
     isDark = true,
-    background = Color(0xFF0E1014),
-    card = Color(0xFF171A20),
-    cardSubtle = Color(0xFF1F242C),
-    border = Color(0xFF282E38),
-    textPrimary = Color(0xFFF2F4F7),
-    textSecondary = Color(0xFF8F98A6),
-    accent = Color(0xFFE8ECF2),
-    onAccent = Color(0xFF111318),
-    accentContainer = Color(0xFF272D38),
+    background = Color(0xFF101216),
+    card = Color(0xFF1A1D24),
+    cardSubtle = Color(0xFF242933),
+    border = Color(0xFF2A303C),
+    textPrimary = Color(0xFFF3F5F8),
+    textSecondary = Color(0xFF949DAD),
+    activeBlue = Color(0xFF3B82F6),
+    accent = Color(0xFF3B82F6),
+    onAccent = Color(0xFFFFFFFF),
     statusConnected = Color(0xFF22C55E),
     statusDanger = Color(0xFFEF4444),
-    track = Color(0xFF2E3542)
+    track = Color(0xFF2F3643)
 )
 
 private val LightPalette = BudsPalette(
     isDark = false,
-    background = Color(0xFFF4F5F7),
+    background = Color(0xFFECEFF3),
     card = Color(0xFFFFFFFF),
-    cardSubtle = Color(0xFFF0F2F5),
-    border = Color(0xFFE2E6EC),
-    textPrimary = Color(0xFF111827),
+    cardSubtle = Color(0xFFF2F4F7),
+    border = Color(0xFFE5E8EE),
+    textPrimary = Color(0xFF15181E),
     textSecondary = Color(0xFF6B7280),
-    accent = Color(0xFF111827),
+    activeBlue = Color(0xFF2F7DF6),
+    accent = Color(0xFF2F7DF6),
     onAccent = Color(0xFFFFFFFF),
-    accentContainer = Color(0xFFE9ECF1),
     statusConnected = Color(0xFF16A34A),
     statusDanger = Color(0xFFDC2626),
     track = Color(0xFFDDE2EA)
 )
 
-val LocalBudsPalette = staticCompositionLocalOf { DarkPalette }
+val LocalBudsPalette = staticCompositionLocalOf { LightPalette }
 
 @Composable
 fun BudsMateTheme(

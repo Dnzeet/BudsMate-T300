@@ -34,6 +34,7 @@ object WidgetCache {
     private const val KEY_CONNECTED = "connected"
     private const val KEY_THEME_MODE = "theme_mode"
     private const val KEY_POPUP_ENABLED = "popup_enabled"
+    private const val KEY_AUTO_CONNECT = "auto_connect"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -49,7 +50,7 @@ object WidgetCache {
         prefs(context).getString(KEY_DEVICE_ADDR, null)
 
     fun getLastDeviceName(context: Context): String =
-        prefs(context).getString(KEY_DEVICE_NAME, "realme Buds T300") ?: "realme Buds T300"
+        prefs(context).getString(KEY_DEVICE_NAME, "BudsMate") ?: "BudsMate"
 
     fun getThemeMode(context: Context): AppThemeMode =
         AppThemeMode.fromName(prefs(context).getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.name))
@@ -63,6 +64,26 @@ object WidgetCache {
 
     fun setPopupEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_POPUP_ENABLED, enabled).apply()
+    }
+
+    fun isAutoConnectEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AUTO_CONNECT, true)
+
+    fun setAutoConnectEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_CONNECT, enabled).apply()
+    }
+
+    fun clearDeviceCache(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_LEFT)
+            .remove(KEY_RIGHT)
+            .remove(KEY_CASE)
+            .remove(KEY_LEFT_CHG)
+            .remove(KEY_RIGHT_CHG)
+            .remove(KEY_CASE_CHG)
+            .remove(KEY_CONNECTED)
+            .apply()
+        BudsAppWidgetProvider.updateAllWidgets(context)
     }
 
     fun saveState(context: Context, state: BudsState) {
@@ -96,7 +117,7 @@ object WidgetCache {
         val c = p.getInt(KEY_CASE, -1)
         val ancMask = p.getInt(KEY_ANC, AncMode.OFF.mask)
         return Snapshot(
-            deviceName = p.getString(KEY_DEVICE_NAME, "realme Buds T300") ?: "realme Buds T300",
+            deviceName = p.getString(KEY_DEVICE_NAME, "BudsMate") ?: "BudsMate",
             connected = p.getBoolean(KEY_CONNECTED, false),
             left = if (l in 1..100) BatteryPart(l, p.getBoolean(KEY_LEFT_CHG, false)) else null,
             right = if (r in 1..100) BatteryPart(r, p.getBoolean(KEY_RIGHT_CHG, false)) else null,

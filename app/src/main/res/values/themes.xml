@@ -1,17 +1,7 @@
 <resources>
     <style name="Theme.BudsMate" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0E1014</item>
-        <item name="android:statusBarColor">#0E1014</item>
-        <item name="android:navigationBarColor">#0E1014</item>
-    </style>
-
-    <style name="Theme.BudsMate.Popup" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:colorBackgroundCacheHint">@null</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:backgroundDimEnabled">false</item>
-        <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowBackground">#ECEFF3</item>
+        <item name="android:statusBarColor">#ECEFF3</item>
+        <item name="android:navigationBarColor">#ECEFF3</item>
     </style>
 </resources>

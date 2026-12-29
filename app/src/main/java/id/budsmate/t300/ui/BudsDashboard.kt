@@ -1,8 +1,17 @@
 package id.budsmate.t300.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,24 +31,20 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Hearing
-import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NoiseControlOff
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SpatialAudio
-import androidx.compose.material.icons.rounded.SportsEsports
-import androidx.compose.material.icons.rounded.Terminal
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -51,7 +56,6 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -71,13 +75,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import id.budsmate.t300.BuildConfig
 import id.budsmate.t300.data.AncMode
 import id.budsmate.t300.data.AppThemeMode
 import id.budsmate.t300.data.BatteryPart
@@ -94,9 +103,15 @@ fun BudsDashboard(
     hasPermission: Boolean,
     themeMode: AppThemeMode,
     popupEnabled: Boolean,
-    onCycleThemeMode: () -> Unit,
-    onTogglePopupEnabled: (Boolean) -> Unit,
+    autoConnectEnabled: Boolean,
+    showInAppPopup: Boolean,
+    onDismissPopup: () -> Unit,
     onPreviewPopup: () -> Unit,
+    onSetThemeMode: (AppThemeMode) -> Unit,
+    onTogglePopupEnabled: (Boolean) -> Unit,
+    onToggleAutoConnect: (Boolean) -> Unit,
+    onOpenAppSystemSettings: () -> Unit,
+    onClearCache: () -> Unit,
     onRequestPermission: () -> Unit,
     onOpenDevicePicker: () -> Unit,
     onConnectDevice: (String, String) -> Unit,
@@ -114,448 +129,683 @@ fun BudsDashboard(
     onClearLogs: () -> Unit
 ) {
     val palette = LocalBudsPalette.current
+    var showSettingsDialog by remember { mutableStateOf(false) }
+    var showEqDialog by remember { mutableStateOf(false) }
+    var showGesturesDialog by remember { mutableStateOf(false) }
     var showDeviceDialog by remember { mutableStateOf(false) }
     var showLogsDialog by remember { mutableStateOf(false) }
     var showCreateEqDialog by remember { mutableStateOf(false) }
+    var showAncHelpDialog by remember { mutableStateOf(false) }
     var editingGesture by remember { mutableStateOf<GestureEntry?>(null) }
 
     val isConnected = state.connectionState == ConnectionState.CONNECTED
 
-    Column(
+    val activeEqName = remember(state.currentEqId, state.customEqPresets) {
+        state.customEqPresets.firstOrNull { it.selected }?.name
+            ?: EqPreset.fromId(state.currentEqId)?.label
+            ?: "Seimbang"
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Minimal Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(palette.cardSubtle),
-                contentAlignment = Alignment.Center
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Top bar (realme Link clean header)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Headphones,
-                    contentDescription = null,
-                    tint = palette.textPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = state.deviceName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val dotColor = when (state.connectionState) {
-                        ConnectionState.CONNECTED -> palette.statusConnected
-                        ConnectionState.CONNECTING -> palette.textPrimary
-                        ConnectionState.ERROR -> palette.statusDanger
-                        ConnectionState.DISCONNECTED -> palette.textSecondary
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = state.statusMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary,
+                        text = if (state.deviceAddress != null) state.deviceName else "BudsMate",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-            IconButton(onClick = onCycleThemeMode) {
-                val themeIcon = when (themeMode) {
-                    AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
-                    AppThemeMode.LIGHT -> Icons.Rounded.LightMode
-                    AppThemeMode.DARK -> Icons.Rounded.DarkMode
-                }
-                Icon(themeIcon, contentDescription = "Tema: ${themeMode.label}", tint = palette.textSecondary)
-            }
-            IconButton(onClick = { showLogsDialog = true }) {
-                Icon(Icons.Rounded.Terminal, contentDescription = "Log Protokol", tint = palette.textSecondary)
-            }
-            IconButton(
-                onClick = {
-                    if (isConnected) onRefresh() else {
-                        onOpenDevicePicker()
-                        showDeviceDialog = true
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when (state.connectionState) {
+                                        ConnectionState.CONNECTED -> palette.statusConnected
+                                        ConnectionState.CONNECTING -> palette.activeBlue
+                                        ConnectionState.ERROR -> palette.statusDanger
+                                        ConnectionState.DISCONNECTED -> palette.textSecondary
+                                    }
+                                )
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = state.statusMessage,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
-            ) {
-                Icon(
-                    if (isConnected) Icons.Rounded.Refresh else Icons.Rounded.Bluetooth,
-                    contentDescription = "Refresh / Pilih Perangkat",
-                    tint = palette.textPrimary
-                )
+                IconButton(
+                    onClick = {
+                        if (isConnected) onRefresh() else {
+                            onOpenDevicePicker()
+                            showDeviceDialog = true
+                        }
+                    }
+                ) {
+                    Icon(
+                        imageVector = if (isConnected) Icons.Rounded.Refresh else Icons.Rounded.Bluetooth,
+                        contentDescription = "Hubungkan / Refresh",
+                        tint = palette.textPrimary
+                    )
+                }
+                IconButton(onClick = { showSettingsDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Pengaturan",
+                        tint = palette.textPrimary
+                    )
+                }
             }
-        }
 
-        // Permission / Connect Banner
-        if (!hasPermission) {
-            SectionCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Izin Bluetooth Diperlukan",
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.textPrimary
-                    )
-                    Text(
-                        "Izinkan akses Perangkat di Sekitar agar aplikasi bisa terhubung ke TWS.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary
-                    )
+            // Hero area: minimalist TWS illustration + inline L / R / Case battery
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                EarbudsHeroIllustration(isConnected = isConnected)
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(0.86f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InlineBatteryBadge(badge = "L", part = state.battery.left)
+                    InlineBatteryBadge(badge = "R", part = state.battery.right)
+                    InlineBatteryBadge(badge = "C", part = state.battery.case, isCase = true)
+                }
+
+                if (!hasPermission) {
+                    Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = onRequestPermission,
+                        shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.accent,
-                            contentColor = palette.onAccent
-                        ),
-                        shape = RoundedCornerShape(12.dp)
+                            containerColor = palette.activeBlue,
+                            contentColor = Color.White
+                        )
                     ) {
-                        Text("Izinkan Bluetooth", fontWeight = FontWeight.Medium)
+                        Text("Izinkan Bluetooth")
                     }
-                }
-            }
-        } else if (!isConnected) {
-            SectionCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "Hubungkan ke TWS",
-                            fontWeight = FontWeight.SemiBold,
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            "Tutup aplikasi realme Link agar koneksi tidak bentrok.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
+                } else if (!isConnected) {
+                    Spacer(modifier = Modifier.height(14.dp))
                     Button(
                         onClick = {
                             onOpenDevicePicker()
                             showDeviceDialog = true
                         },
+                        shape = RoundedCornerShape(20.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.accent,
-                            contentColor = palette.onAccent
-                        ),
-                        shape = RoundedCornerShape(12.dp)
+                            containerColor = palette.activeBlue,
+                            contentColor = Color.White
+                        )
                     ) {
-                        Text("Pilih", fontWeight = FontWeight.Medium)
+                        Text("Pilih Perangkat TWS")
                     }
                 }
             }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                val fwText = buildString {
-                    if (state.firmwareLeft != null) append("FW L:${state.firmwareLeft}")
-                    if (state.firmwareRight != null) {
-                        if (isNotEmpty()) append(" · ")
-                        append("R:${state.firmwareRight}")
-                    }
-                    if (isEmpty()) append("OPOv1 · ID ${state.productIdHex ?: "062412"}")
-                }
-                Text(
-                    text = fwText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.textSecondary
-                )
-                Text(
-                    text = "Putuskan",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.statusDanger,
-                    modifier = Modifier.clickable { onDisconnect() }
-                )
-            }
-        }
 
-        // Battery Card
-        SectionCard {
-            SectionTitle(icon = Icons.Rounded.BatteryChargingFull, title = "Baterai")
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                BatteryMiniCard(label = "Kiri", part = state.battery.left, modifier = Modifier.weight(1f))
-                BatteryMiniCard(label = "Kanan", part = state.battery.right, modifier = Modifier.weight(1f))
-                BatteryMiniCard(label = "Case", part = state.battery.case, modifier = Modifier.weight(1f))
-            }
-        }
-
-        // ANC Card (clean segmented control)
-        SectionCard {
-            SectionTitle(icon = Icons.Rounded.Hearing, title = "Kontrol Kebisingan")
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.cardSubtle)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                AncMode.entries.forEach { mode ->
-                    val selected = state.ancMode == mode
-                    val icon = when (mode) {
-                        AncMode.OFF -> Icons.Rounded.NoiseControlOff
-                        AncMode.TRANSPARENCY -> Icons.Rounded.VolumeUp
-                        AncMode.ANC -> Icons.Rounded.Hearing
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(enabled = isConnected) { onSetAnc(mode) },
-                        color = if (selected) palette.card else Color.Transparent,
-                        shape = RoundedCornerShape(10.dp),
-                        shadowElevation = if (selected && !palette.isDark) 2.dp else 0.dp
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = mode.label,
-                                tint = if (selected) palette.textPrimary else palette.textSecondary,
-                                modifier = Modifier.size(19.dp)
-                            )
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (selected) palette.textPrimary else palette.textSecondary,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Equalizer Card
-        SectionCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                SectionTitle(icon = Icons.Rounded.Equalizer, title = "Equalizer")
-                TextButton(
-                    onClick = { showCreateEqDialog = true },
-                    enabled = isConnected
+            // Card 1: Kontrol bising (exact realme Link circular style)
+            SectionCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp), tint = palette.textPrimary)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Custom", fontSize = 12.sp, color = palette.textPrimary)
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                EqPreset.entries.chunked(2).forEach { rowPresets ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowPresets.forEach { preset ->
-                            val selected = state.currentEqId == preset.id &&
-                                state.customEqPresets.none { it.selected }
-                            FilterChip(
-                                selected = selected,
-                                onClick = { if (isConnected) onSetBuiltInEq(preset.id) },
-                                enabled = isConnected,
-                                label = {
-                                    Text(
-                                        preset.label,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                modifier = Modifier.weight(1f),
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = palette.accent,
-                                    selectedLabelColor = palette.onAccent,
-                                    labelColor = palette.textPrimary
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (state.customEqPresets.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(10.dp))
-                HorizontalDivider(color = palette.border)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                state.customEqPresets.forEach { custom ->
-                    CustomEqEditorCard(
-                        preset = custom,
-                        enabled = isConnected,
-                        onSave = onSaveCustomEq,
-                        onDelete = { onDeleteCustomEq(custom.id) }
+                    Text(
+                        text = "Kontrol bising",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = palette.textPrimary
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-            }
-        }
-
-        // Quick Controls Card
-        SectionCard {
-            SectionTitle(icon = Icons.Rounded.SportsEsports, title = "Kontrol Cepat")
-            Spacer(modifier = Modifier.height(8.dp))
-
-            ToggleRow(
-                icon = Icons.Rounded.SportsEsports,
-                title = "Game Mode (Low Latency)",
-                subtitle = "Kurangi jeda audio saat bermain game",
-                checked = state.gameModeEnabled,
-                enabled = isConnected,
-                onCheckedChange = onSetGameMode
-            )
-            HorizontalDivider(color = palette.border, modifier = Modifier.padding(vertical = 8.dp))
-
-            ToggleRow(
-                icon = Icons.Rounded.SpatialAudio,
-                title = "Audio Spasial / 3D",
-                subtitle = "Jika didukung firmware perangkat",
-                checked = state.spatialAudioEnabled,
-                enabled = isConnected,
-                onCheckedChange = onSetSpatialAudio
-            )
-            HorizontalDivider(color = palette.border, modifier = Modifier.padding(vertical = 8.dp))
-
-            ToggleRow(
-                icon = Icons.Rounded.NotificationsActive,
-                title = "Cari Earbuds",
-                subtitle = "Bunyikan suara pelacakan di TWS",
-                checked = state.findMyBudsActive,
-                enabled = isConnected,
-                onCheckedChange = onSetFindMyBuds
-            )
-        }
-
-        // Pop-up & Appearance Settings Card
-        SectionCard {
-            SectionTitle(icon = Icons.Rounded.OpenInNew, title = "Pop-up & Tampilan")
-            Spacer(modifier = Modifier.height(8.dp))
-
-            ToggleRow(
-                icon = Icons.Rounded.Headphones,
-                title = "Pop-up otomatis ala AirPods",
-                subtitle = "Muncul saat TWS terhubung lewat Bluetooth",
-                checked = popupEnabled,
-                enabled = true,
-                onCheckedChange = onTogglePopupEnabled
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onPreviewPopup,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, palette.border)
-                ) {
-                    Text("Tes Pop-up", color = palette.textPrimary)
-                }
-                OutlinedButton(
-                    onClick = onCycleThemeMode,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, palette.border)
-                ) {
-                    Text("Tema: ${themeMode.label}", color = palette.textPrimary)
-                }
-            }
-        }
-
-        // Touch Gestures Card
-        SectionCard {
-            SectionTitle(icon = Icons.Rounded.TouchApp, title = "Kontrol Sentuh")
-            Spacer(modifier = Modifier.height(8.dp))
-            if (state.gestures.isEmpty()) {
-                Text(
-                    text = if (isConnected) "Data gesture belum diterima dari TWS." else "Hubungkan TWS untuk melihat dan mengatur gesture.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
-            } else {
-                state.gestures.filter { !it.isCallGroup }.forEachIndexed { index, entry ->
-                    if (index > 0) {
-                        HorizontalDivider(color = palette.border, modifier = Modifier.padding(vertical = 6.dp))
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(enabled = isConnected) { editingGesture = entry }
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    IconButton(
+                        onClick = { showAncHelpDialog = true },
+                        modifier = Modifier.size(28.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HelpOutline,
+                            contentDescription = "Info kontrol bising",
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    AncCircleButton(
+                        label = "Peredaman\nbising",
+                        icon = Icons.Rounded.Hearing,
+                        selected = state.ancMode == AncMode.ANC,
+                        enabled = isConnected,
+                        onClick = { onSetAnc(AncMode.ANC) }
+                    )
+                    AncCircleButton(
+                        label = "Mati",
+                        icon = Icons.Rounded.NoiseControlOff,
+                        selected = state.ancMode == AncMode.OFF,
+                        enabled = isConnected,
+                        onClick = { onSetAnc(AncMode.OFF) }
+                    )
+                    AncCircleButton(
+                        label = "Transparansi",
+                        icon = Icons.Rounded.VolumeUp,
+                        selected = state.ancMode == AncMode.TRANSPARENCY,
+                        enabled = isConnected,
+                        onClick = { onSetAnc(AncMode.TRANSPARENCY) }
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+            }
+
+            // Card 2: Efek suara (list style matching realme Link)
+            SectionCard {
+                Text(
+                    text = "Efek suara",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.textPrimary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LinkListRow(
+                    title = "Mode EQ",
+                    subtitle = activeEqName,
+                    subtitleColor = palette.activeBlue,
+                    onClick = { showEqDialog = true }
+                )
+
+                HorizontalDivider(
+                    color = palette.border.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${entry.deviceLabel} · ${entry.actionLabel}",
-                            style = MaterialTheme.typography.bodyMedium,
+                            text = "Audio Spasial",
+                            style = MaterialTheme.typography.bodyLarge,
                             color = palette.textPrimary
                         )
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = GestureEntry.functionLabel(entry.functionId),
-                            style = MaterialTheme.typography.labelLarge,
+                            text = "Pengalaman suara surround imersif 360° jika didukung firmware.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary
                         )
                     }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Switch(
+                        checked = state.spatialAudioEnabled,
+                        onCheckedChange = onSetSpatialAudio,
+                        enabled = isConnected,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = palette.activeBlue
+                        )
+                    )
+                }
+            }
+
+            // Card 3: Lainnya
+            SectionCard {
+                Text(
+                    text = "Lainnya",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.textPrimary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Game Mode",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Kurangi jeda audio saat bermain game",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = state.gameModeEnabled,
+                        onCheckedChange = onSetGameMode,
+                        enabled = isConnected,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = palette.activeBlue
+                        )
+                    )
+                }
+
+                HorizontalDivider(
+                    color = palette.border.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Cari Earbuds",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = "Bunyikan suara pelacakan di TWS",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                    Switch(
+                        checked = state.findMyBudsActive,
+                        onCheckedChange = onSetFindMyBuds,
+                        enabled = isConnected,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = palette.activeBlue
+                        )
+                    )
+                }
+
+                HorizontalDivider(
+                    color = palette.border.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                LinkListRow(
+                    title = "Kontrol Sentuh",
+                    subtitle = if (state.gestures.isNotEmpty()) "${state.gestures.count { !it.isCallGroup }} gestur terbaca" else "Atur ketuk & tahan",
+                    onClick = { showGesturesDialog = true }
+                )
+
+                HorizontalDivider(
+                    color = palette.border.copy(alpha = 0.7f),
+                    modifier = Modifier.padding(vertical = 10.dp)
+                )
+
+                LinkListRow(
+                    title = "Pilih Perangkat",
+                    subtitle = state.deviceAddress ?: "Ketuk untuk memilih TWS",
+                    onClick = {
+                        onOpenDevicePicker()
+                        showDeviceDialog = true
+                    }
+                )
+
+                if (isConnected) {
+                    HorizontalDivider(
+                        color = palette.border.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    )
+                    Text(
+                        text = "Putuskan Koneksi",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = palette.statusDanger,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onDisconnect() }
+                            .padding(vertical = 4.dp)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(22.dp))
+        }
+
+        // In-App AirPods-Style Pop-up Overlay (ONLY shown inside BudsMate)
+        if (showInAppPopup) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.38f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { onDismissPopup() },
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                AnimatedVisibility(
+                    visible = showInAppPopup,
+                    enter = slideInVertically(
+                        initialOffsetY = { it },
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessMediumLow
+                        )
+                    ) + fadeIn(),
+                    exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 18.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { /* consume tap inside card */ },
+                        shape = RoundedCornerShape(28.dp),
+                        color = palette.card,
+                        border = BorderStroke(1.dp, palette.border),
+                        shadowElevation = 14.dp
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = state.deviceName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = palette.textPrimary
+                                    )
+                                    Text(
+                                        text = if (isConnected) "Terhubung" else "Status terakhir tersimpan",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                                IconButton(
+                                    onClick = onDismissPopup,
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(palette.cardSubtle)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Tutup",
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
+                            EarbudsHeroIllustration(isConnected = isConnected)
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                InlineBatteryBadge(badge = "L", part = state.battery.left)
+                                InlineBatteryBadge(badge = "R", part = state.battery.right)
+                                InlineBatteryBadge(badge = "C", part = state.battery.case, isCase = true)
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            Button(
+                                onClick = onDismissPopup,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.activeBlue,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Text("Selesai", fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
     }
 
-    // Device Picker Dialog
+    // ---- Dialogs ----
+
+    // Mode EQ Dialog (Built-in presets + Custom EQ 6-band)
+    if (showEqDialog) {
+        AlertDialog(
+            onDismissRequest = { showEqDialog = false },
+            containerColor = palette.card,
+            title = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Mode EQ", color = palette.textPrimary)
+                    TextButton(
+                        onClick = { showCreateEqDialog = true },
+                        enabled = isConnected
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Custom")
+                    }
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    EqPreset.entries.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pair.forEach { preset ->
+                                val selected = state.currentEqId == preset.id &&
+                                    state.customEqPresets.none { it.selected }
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { if (isConnected) onSetBuiltInEq(preset.id) },
+                                    enabled = isConnected,
+                                    label = { Text(preset.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    modifier = Modifier.weight(1f),
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = palette.activeBlue,
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                    }
+
+                    if (state.customEqPresets.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        HorizontalDivider(color = palette.border)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        state.customEqPresets.forEach { custom ->
+                            CustomEqEditorCard(
+                                preset = custom,
+                                enabled = isConnected,
+                                onSave = onSaveCustomEq,
+                                onDelete = { onDeleteCustomEq(custom.id) }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showEqDialog = false }) {
+                    Text("Tutup", color = palette.activeBlue)
+                }
+            }
+        )
+    }
+
+    // Create Custom EQ Dialog
+    if (showCreateEqDialog) {
+        var name by remember { mutableStateOf("My EQ") }
+        AlertDialog(
+            onDismissRequest = { showCreateEqDialog = false },
+            containerColor = palette.card,
+            title = { Text("Buat Custom EQ", color = palette.textPrimary) },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 20) name = it },
+                    label = { Text("Nama preset (maks 20 karakter)") },
+                    singleLine = true
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCreateEqDialog = false
+                        onCreateCustomEq(name.ifBlank { "My EQ" }, listOf(0, 0, 0, 0, 0, 0))
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue)
+                ) {
+                    Text("Buat", color = Color.White)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCreateEqDialog = false }) {
+                    Text("Batal", color = palette.textSecondary)
+                }
+            }
+        )
+    }
+
+    // Gestures Dialog
+    if (showGesturesDialog) {
+        AlertDialog(
+            onDismissRequest = { showGesturesDialog = false },
+            containerColor = palette.card,
+            title = { Text("Kontrol Sentuh", color = palette.textPrimary) },
+            text = {
+                val mainGestures = state.gestures.filter { !it.isCallGroup }
+                if (mainGestures.isEmpty()) {
+                    Text(
+                        if (isConnected) "Data kontrol sentuh belum diterima dari TWS." else "Hubungkan TWS terlebih dahulu.",
+                        color = palette.textSecondary
+                    )
+                } else {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                        items(mainGestures) { entry ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = isConnected) { editingGesture = entry }
+                                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("${entry.deviceLabel} · ${entry.actionLabel}", color = palette.textPrimary)
+                                Text(
+                                    GestureEntry.functionLabel(entry.functionId),
+                                    color = palette.activeBlue,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showGesturesDialog = false }) {
+                    Text("Tutup", color = palette.activeBlue)
+                }
+            }
+        )
+    }
+
+    // Edit Single Gesture Dialog
+    editingGesture?.let { target ->
+        AlertDialog(
+            onDismissRequest = { editingGesture = null },
+            containerColor = palette.card,
+            title = { Text("${target.deviceLabel} · ${target.actionLabel}", color = palette.textPrimary) },
+            text = {
+                LazyColumn(modifier = Modifier.heightIn(max = 300.dp)) {
+                    items(GestureEntry.COMMON_FUNCTIONS) { fnId ->
+                        val isCurrent = fnId == target.functionId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (isCurrent) palette.activeBlue.copy(alpha = 0.14f) else Color.Transparent)
+                                .clickable {
+                                    onUpdateGesture(target, fnId)
+                                    editingGesture = null
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                GestureEntry.functionLabel(fnId),
+                                color = if (isCurrent) palette.activeBlue else palette.textPrimary,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { editingGesture = null }) {
+                    Text("Tutup", color = palette.activeBlue)
+                }
+            }
+        )
+    }
+
+    // Paired Device Picker Dialog
     if (showDeviceDialog) {
         AlertDialog(
             onDismissRequest = { showDeviceDialog = false },
             containerColor = palette.card,
-            title = { Text("Pilih Perangkat Bluetooth", color = palette.textPrimary) },
+            title = { Text("Pilih Perangkat TWS", color = palette.textPrimary) },
             text = {
                 if (state.pairedDevices.isEmpty()) {
                     Text(
-                        "Tidak ada perangkat yang dipasangkan. Pasangkan TWS di pengaturan Bluetooth HP dulu.",
+                        "Belum ada perangkat yang dipasangkan. Pasangkan TWS realme/OPPO/OnePlus di pengaturan Bluetooth HP dulu.",
                         color = palette.textSecondary
                     )
                 } else {
@@ -575,7 +825,7 @@ fun BudsDashboard(
                                 Icon(
                                     Icons.Rounded.Headphones,
                                     contentDescription = null,
-                                    tint = if (dev.isLikelyRealme) palette.textPrimary else palette.textSecondary
+                                    tint = if (dev.isLikelyRealme) palette.activeBlue else palette.textSecondary
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column {
@@ -589,85 +839,172 @@ fun BudsDashboard(
             },
             confirmButton = {
                 TextButton(onClick = { showDeviceDialog = false }) {
-                    Text("Tutup", color = palette.textPrimary)
+                    Text("Tutup", color = palette.activeBlue)
                 }
             }
         )
     }
 
-    // Create Custom EQ Dialog
-    if (showCreateEqDialog) {
-        var name by remember { mutableStateOf("My EQ") }
+    // App Settings Dialog (Theme, In-app popup, Permissions, Build Info, Tools)
+    if (showSettingsDialog) {
         AlertDialog(
-            onDismissRequest = { showCreateEqDialog = false },
+            onDismissRequest = { showSettingsDialog = false },
             containerColor = palette.card,
-            title = { Text("Buat Preset Custom EQ", color = palette.textPrimary) },
+            title = { Text("Pengaturan BudsMate", color = palette.textPrimary) },
             text = {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { if (it.length <= 20) name = it },
-                    label = { Text("Nama preset (maks 20 karakter)") },
-                    singleLine = true
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showCreateEqDialog = false
-                        onCreateCustomEq(name.ifBlank { "My EQ" }, listOf(0, 0, 0, 0, 0, 0))
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.accent,
-                        contentColor = palette.onAccent
-                    )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text("Buat")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateEqDialog = false }) {
-                    Text("Batal", color = palette.textSecondary)
-                }
-            }
-        )
-    }
-
-    // Gesture Function Picker Dialog
-    editingGesture?.let { target ->
-        AlertDialog(
-            onDismissRequest = { editingGesture = null },
-            containerColor = palette.card,
-            title = {
-                Text("${target.deviceLabel} · ${target.actionLabel}", color = palette.textPrimary)
-            },
-            text = {
-                LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                    items(GestureEntry.COMMON_FUNCTIONS) { fnId ->
-                        val isCurrent = fnId == target.functionId
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isCurrent) palette.accentContainer else Color.Transparent)
-                                .clickable {
-                                    onUpdateGesture(target, fnId)
-                                    editingGesture = null
-                                }
-                                .padding(vertical = 10.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = GestureEntry.functionLabel(fnId),
-                                color = palette.textPrimary,
-                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
+                    // Tema
+                    Text("Tema Tampilan", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = themeMode == mode,
+                                onClick = { onSetThemeMode(mode) },
+                                label = { Text(mode.label, fontSize = 12.sp) },
+                                modifier = Modifier.weight(1f),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = palette.activeBlue,
+                                    selectedLabelColor = Color.White
+                                )
                             )
+                        }
+                    }
+
+                    HorizontalDivider(color = palette.border)
+
+                    // Pop-up & Koneksi Otomatis
+                    Text("Perilaku Aplikasi", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                    SettingsToggleRow(
+                        title = "Pop-up dalam aplikasi",
+                        subtitle = "Tampilkan kartu saat TWS terhubung di aplikasi",
+                        checked = popupEnabled,
+                        onCheckedChange = onTogglePopupEnabled
+                    )
+                    SettingsToggleRow(
+                        title = "Koneksi otomatis",
+                        subtitle = "Langsung hubungkan ke TWS terakhir saat dibuka",
+                        checked = autoConnectEnabled,
+                        onCheckedChange = onToggleAutoConnect
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            showSettingsDialog = false
+                            onPreviewPopup()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Tes Pop-up", color = palette.textPrimary)
+                    }
+
+                    HorizontalDivider(color = palette.border)
+
+                    // Izin
+                    Text("Izin Aplikasi", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                    Text(
+                        text = if (hasPermission) "Bluetooth: Diizinkan" else "Bluetooth: Belum diizinkan",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (hasPermission) palette.statusConnected else palette.statusDanger
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (!hasPermission) {
+                            OutlinedButton(
+                                onClick = onRequestPermission,
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Minta Izin")
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onOpenAppSystemSettings,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Info Izin HP", color = palette.textPrimary)
+                        }
+                    }
+
+                    HorizontalDivider(color = palette.border)
+
+                    // Info Build & Perangkat
+                    Text("Informasi Build & Perangkat", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                    InfoLine("Aplikasi", "BudsMate v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                    InfoLine("Tipe Build", if (BuildConfig.DEBUG) "Debug" else "Release")
+                    InfoLine("Protokol", "OPOv1 (RFCOMM/SPP)")
+                    InfoLine("Perangkat", state.deviceName)
+                    InfoLine("Product ID", state.productIdHex ?: "-")
+                    InfoLine(
+                        "Firmware",
+                        buildString {
+                            if (state.firmwareLeft != null) append("L:${state.firmwareLeft}")
+                            if (state.firmwareRight != null) {
+                                if (isNotEmpty()) append(" · ")
+                                append("R:${state.firmwareRight}")
+                            }
+                            if (isEmpty()) append("-")
+                        }
+                    )
+
+                    HorizontalDivider(color = palette.border)
+
+                    // Alat bantu
+                    Text("Alat Bantu", style = MaterialTheme.typography.labelLarge, color = palette.textSecondary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                showSettingsDialog = false
+                                showLogsDialog = true
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Log Protokol", color = palette.textPrimary)
+                        }
+                        OutlinedButton(
+                            onClick = onClearCache,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Reset Cache", color = palette.statusDanger)
                         }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { editingGesture = null }) {
-                    Text("Tutup", color = palette.textPrimary)
+                TextButton(onClick = { showSettingsDialog = false }) {
+                    Text("Selesai", color = palette.activeBlue)
+                }
+            }
+        )
+    }
+
+    // ANC Help Dialog
+    if (showAncHelpDialog) {
+        AlertDialog(
+            onDismissRequest = { showAncHelpDialog = false },
+            containerColor = palette.card,
+            title = { Text("Kontrol Bising", color = palette.textPrimary) },
+            text = {
+                Text(
+                    "• Peredaman bising: mengurangi suara sekitar (mesin, angin, keramaian).\n" +
+                        "• Mati: menonaktifkan peredaman untuk hemat baterai.\n" +
+                        "• Transparansi: suara sekitar tetap terdengar jelas tanpa melepas TWS.",
+                    color = palette.textSecondary
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showAncHelpDialog = false }) {
+                    Text("Mengerti", color = palette.activeBlue)
                 }
             }
         )
@@ -698,7 +1035,7 @@ fun BudsDashboard(
                 ) {
                     items(state.logs.reversed()) { log ->
                         val color = when (log.direction) {
-                            "TX" -> palette.textPrimary
+                            "TX" -> palette.activeBlue
                             "RX" -> palette.statusConnected
                             "ERR" -> palette.statusDanger
                             else -> palette.textSecondary
@@ -715,9 +1052,223 @@ fun BudsDashboard(
             },
             confirmButton = {
                 TextButton(onClick = { showLogsDialog = false }) {
-                    Text("Tutup", color = palette.textPrimary)
+                    Text("Tutup", color = palette.activeBlue)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun EarbudsHeroIllustration(isConnected: Boolean) {
+    val palette = LocalBudsPalette.current
+    val caseBodyColor = if (palette.isDark) Color(0xFF2B313C) else Color(0xFFFFFFFF)
+    val caseLidInner = if (palette.isDark) Color(0xFF1F242D) else Color(0xFFE6EAEF)
+    val budColor = if (palette.isDark) Color(0xFFE5E9F0) else Color(0xFFF9FAFB)
+    val budShadow = if (palette.isDark) Color(0xFF14181F) else Color(0xFFCFD6DF)
+    val ledColor = if (isConnected) palette.statusConnected else palette.textSecondary.copy(alpha = 0.4f)
+
+    Canvas(modifier = Modifier.size(width = 160.dp, height = 128.dp)) {
+        val w = size.width
+        val h = size.height
+
+        // Subtle base shadow
+        drawOval(
+            color = Color.Black.copy(alpha = if (palette.isDark) 0.35f else 0.10f),
+            topLeft = Offset(w * 0.18f, h * 0.88f),
+            size = Size(w * 0.64f, h * 0.08f)
+        )
+
+        // Open case lid (back)
+        drawRoundRect(
+            color = caseBodyColor,
+            topLeft = Offset(w * 0.17f, h * 0.16f),
+            size = Size(w * 0.66f, h * 0.36f),
+            cornerRadius = CornerRadius(w * 0.14f, w * 0.14f)
+        )
+        drawRoundRect(
+            color = caseLidInner,
+            topLeft = Offset(w * 0.21f, h * 0.24f),
+            size = Size(w * 0.58f, h * 0.24f),
+            cornerRadius = CornerRadius(w * 0.10f, w * 0.10f)
+        )
+
+        // Left earbud (inside)
+        drawCircle(
+            color = budColor,
+            radius = w * 0.11f,
+            center = Offset(w * 0.35f, h * 0.42f)
+        )
+        drawCircle(
+            color = budShadow,
+            radius = w * 0.045f,
+            center = Offset(w * 0.31f, h * 0.44f)
+        )
+
+        // Right earbud (slightly lifted for dynamic realme-Link look)
+        drawRoundRect(
+            color = budColor,
+            topLeft = Offset(w * 0.60f, h * 0.24f),
+            size = Size(w * 0.09f, h * 0.34f),
+            cornerRadius = CornerRadius(w * 0.04f, w * 0.04f)
+        )
+        drawCircle(
+            color = budColor,
+            radius = w * 0.115f,
+            center = Offset(w * 0.62f, h * 0.22f)
+        )
+        drawCircle(
+            color = budShadow,
+            radius = w * 0.048f,
+            center = Offset(w * 0.56f, h * 0.24f)
+        )
+
+        // Lower charging case body
+        drawRoundRect(
+            color = caseBodyColor,
+            topLeft = Offset(w * 0.15f, h * 0.46f),
+            size = Size(w * 0.70f, h * 0.44f),
+            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+        )
+
+        // Status LED dot
+        drawCircle(
+            color = ledColor,
+            radius = w * 0.022f,
+            center = Offset(w * 0.50f, h * 0.76f)
+        )
+    }
+}
+
+@Composable
+private fun InlineBatteryBadge(badge: String, part: BatteryPart?, isCase: Boolean = false) {
+    val palette = LocalBudsPalette.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(palette.border),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isCase) {
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = "Case",
+                    tint = palette.textPrimary,
+                    modifier = Modifier.size(13.dp)
+                )
+            } else {
+                Text(
+                    text = badge,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.textPrimary
+                )
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = if (part?.charging == true) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
+                contentDescription = null,
+                tint = when {
+                    part == null -> palette.textSecondary.copy(alpha = 0.5f)
+                    part.level <= 20 -> palette.statusDanger
+                    part.charging -> palette.statusConnected
+                    else -> palette.textPrimary
+                },
+                modifier = Modifier.size(15.dp)
+            )
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(
+                text = part?.let { "${it.level}%" } ?: "--%",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = palette.textPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun AncCircleButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = LocalBudsPalette.current
+    Column(
+        modifier = Modifier
+            .width(92.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(if (selected) palette.activeBlue else palette.cardSubtle),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) Color.White else palette.textSecondary,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (selected) palette.textPrimary else palette.textSecondary,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+            lineHeight = 15.sp
+        )
+    }
+}
+
+@Composable
+private fun LinkListRow(
+    title: String,
+    subtitle: String? = null,
+    subtitleColor: Color? = null,
+    onClick: () -> Unit
+) {
+    val palette = LocalBudsPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor ?: palette.textSecondary
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.textSecondary
         )
     }
 }
@@ -727,67 +1278,53 @@ private fun SectionCard(content: @Composable () -> Unit) {
     val palette = LocalBudsPalette.current
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = palette.card),
-        border = BorderStroke(1.dp, palette.border),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             content()
         }
     }
 }
 
 @Composable
-private fun SectionTitle(icon: ImageVector, title: String) {
+private fun SettingsToggleRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
     val palette = LocalBudsPalette.current
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, contentDescription = null, tint = palette.textSecondary, modifier = Modifier.size(18.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        }
         Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = palette.textPrimary
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = palette.activeBlue
+            )
         )
     }
 }
 
 @Composable
-private fun BatteryMiniCard(label: String, part: BatteryPart?, modifier: Modifier = Modifier) {
+private fun InfoLine(label: String, value: String) {
     val palette = LocalBudsPalette.current
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = palette.cardSubtle
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
-            Text(
-                text = part?.let { "${it.level}%${if (it.charging) " ⚡" else ""}" } ?: "--%",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (part != null && part.level <= 20) palette.statusDanger else palette.textPrimary
-            )
-            LinearProgressIndicator(
-                progress = { (part?.level ?: 0) / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(2.dp)),
-                color = when {
-                    part == null -> palette.track
-                    part.level <= 20 -> palette.statusDanger
-                    part.charging -> palette.statusConnected
-                    else -> palette.accent
-                },
-                trackColor = palette.track
-            )
-        }
+        Text(label, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = palette.textPrimary, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -810,7 +1347,7 @@ private fun CustomEqEditorCard(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = palette.cardSubtle,
-        border = BorderStroke(1.dp, if (preset.selected) palette.accent else palette.border)
+        border = BorderStroke(1.dp, if (preset.selected) palette.activeBlue else palette.border)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(
@@ -827,7 +1364,7 @@ private fun CustomEqEditorCard(
                     Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = palette.statusDanger, modifier = Modifier.size(18.dp))
                 }
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             CustomEqPreset.BAND_LABELS.forEachIndexed { idx, freq ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -847,8 +1384,8 @@ private fun CustomEqEditorCard(
                         enabled = enabled,
                         modifier = Modifier.weight(1f),
                         colors = SliderDefaults.colors(
-                            thumbColor = palette.accent,
-                            activeTrackColor = palette.accent,
+                            thumbColor = palette.activeBlue,
+                            activeTrackColor = palette.activeBlue,
                             inactiveTrackColor = palette.track
                         )
                     )
@@ -863,13 +1400,10 @@ private fun CustomEqEditorCard(
             Spacer(modifier = Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = {
-                        for (i in 0 until draftBands.size) draftBands[i] = 0
-                    },
+                    onClick = { for (i in 0 until draftBands.size) draftBands[i] = 0 },
                     enabled = enabled,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, palette.border)
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text("Reset", color = palette.textPrimary)
                 }
@@ -877,53 +1411,12 @@ private fun CustomEqEditorCard(
                     onClick = { onSave(preset.copy(bands = draftBands.toList(), selected = true)) },
                     enabled = enabled,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.accent,
-                        contentColor = palette.onAccent
-                    )
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.activeBlue)
                 ) {
-                    Text("Terapkan", fontWeight = FontWeight.Medium)
+                    Text("Terapkan", color = Color.White)
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    enabled: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    val palette = LocalBudsPalette.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = if (checked) palette.textPrimary else palette.textSecondary,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, color = palette.textPrimary, fontWeight = FontWeight.Medium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = palette.textSecondary)
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = palette.onAccent,
-                checkedTrackColor = palette.accent,
-                uncheckedTrackColor = palette.cardSubtle
-            )
-        )
     }
 }

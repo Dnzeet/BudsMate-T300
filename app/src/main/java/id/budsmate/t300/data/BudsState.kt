@@ -127,7 +127,7 @@ data class PairedDeviceInfo(
 data class BudsState(
     val connectionState: ConnectionState = ConnectionState.DISCONNECTED,
     val statusMessage: String = "Belum terhubung",
-    val deviceName: String = "realme Buds T300",
+    val deviceName: String = "BudsMate",
     val deviceAddress: String? = null,
     val productIdHex: String? = null,
     val firmwareLeft: String? = null,
